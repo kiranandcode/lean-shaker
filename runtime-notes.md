@@ -22,6 +22,7 @@ The single JSON object includes these fields.
 | roots | Requested declaration names in input order |
 | imports | Every loaded module, including the target |
 | direct | Direct import names by module with duplicate names collapsed |
+| registrations | Modules with effect registrations and extra elaboration uses by module |
 | modules | Modules owning at least one retained declaration |
 | declarations | Retained names sorted by Lean name order, owners, kinds and term references |
 | expressions | Shared expression nodes, indexed from zero |
@@ -57,8 +58,9 @@ Level nodes are zero without fields, succ with one level ID, max or imax
 with two level IDs, or param or mvar with a name. The scanner interns
 expressions using Lean structural equality, including binder names and
 annotations. Metadata wrappers are retained without their annotation payloads.
-The report describes term structure. It omits other declaration properties,
-including reducibility hints and safety annotations.
+The report also records declaration groups, safety, partiality, assigned
+implementations, reducibility hints, constructor order and field counts,
+inductive shape and recursor parameters.
 
 The scanner visits each reachable constant once. It follows types, values,
 theorem and opaque bodies, projections, mutual declarations, constructors,
@@ -73,7 +75,11 @@ Use the graph for comparison. The hashes alone cannot establish equivalence.
 A kernel dependency graph alone cannot authorize deletion. A module with no
 retained declarations may contribute notation, elaborators, tactics, simp
 attributes, typeclass search, generated code, initializers, foreign symbols
-or runtime implementations. The scanner leaves extension loading disabled.
+or runtime implementations. The scanner enables extension loading, so use
+trusted inputs only. It reads Lean's initialization, extern and export
+registrations from the environment and IR. Compiler implementation targets
+are dependencies of their particular declarations. A candidate cannot
+change the set of modules carrying the recorded effects.
 Preserve modules with unaccounted effects. Direct import names omit visibility,
 phase and import-all flags. Preserve the original import statements when
 rewriting. Rebuild and test any candidate in an isolated project with the

@@ -9,8 +9,8 @@ Development happens on [Mochi Forge](https://mochi.kirancodes.me/lean-shaker).
 [GitHub](https://github.com/kiranandcode/lean-shaker) mirrors the public source.
 
 Use Python 3.10+ and a working Lean 4 toolchain. The driver uses the Python
-standard library. Only run it on trusted projects. Looking up source ranges
-runs Lean initializers, and the build elaborates project code.
+standard library. Only run it on trusted projects. Loading environment extensions and
+elaborating sources can execute project code.
 
 ## Try it
 
@@ -40,7 +40,6 @@ cat "$work/slice/src/Example.lean"
 ```
 
 ## Use it with Lake
-
 
 For a self-contained Lake project with sources in the project root,
 set the output path to a new directory outside the project.
@@ -74,29 +73,37 @@ Keep the original project and its licensing files. Review the candidate
 before vendoring, preserve copyright notices, and rerun downstream tests.
 This command never updates the original source or lands a Mochi change.
 
-## Design
+## How a slice is checked
 
-- Resolve the compiler through the project toolchain or `--lean`.
-  Run both Lean helpers with this same compiler. No version table or
-  hardcoded project names occur in the implementation.
-- Walk transitive kernel dependencies once per declaration. Share expression
-  nodes across the entire graph. Inspect compiler source ranges for the
-  focused modules. Remove only recognized whole declaration spans and
-  bypass unnecessary single-line local imports.
-- Keep files with explicit initializers, foreign code markers or
-  `-- shake: keep` conservatively. Preserve the import paths to these files.
-  Rebuild the candidate in dependency order with two workers by default.
-  Select a different worker count with `-j`.
-- Compare reachable names, modules, kinds, universe parameters, term
-  structures, proof bodies, recursor rules and axioms against the compiled
-  reference. Reject missing roots, reachable sorryAx, a failed build, a
-  changed graph or a changed term. Publish only after comparison succeeds.
+1. Resolve one compiler through the project toolchain or `--lean`. Load the
+   compiled reference with that Lean. Traverse types, proof and definition
+   bodies, inductive families, reduction rules and `implemented_by` targets.
+2. Replay each editable file through Lean's parser and command elaborator.
+   Associate each new constant with its originating command, including
+   generated names and mutual groups. Use original UTF-8 byte offsets.
+   Keep unknown commands and attributes. Preserve meta, all and duplicate
+   imports. The driver does not infer declarations from source text.
+3. Preserve paths to registered initializers, foreign symbols and exports.
+   A literal `-- shake: keep` also protects the file. This conservative
+   marker check may protect extra files. Edit selected modules only.
+4. Build an isolated candidate. The default two-worker limit applies to
+   both analysis and builds. Use `-j 4` for four workers. Ready modules on
+   longer chains go first. A failed build can trigger up to eight repairs
+   by default. A diagnostic inside a simple standalone open may justify
+   trying its removal. Otherwise recover dependencies or restore imports
+   and source. Recompile affected descendants. See `repairs` and
+   `timing.rounds` in report.json.
+5. Reimport the result and compare the selected term graph, including
+   universe levels, recursive rules, definition hints, safety and assigned
+   implementations. Fail on changed terms, reachable sorryAx, missing
+   roots, a changed source snapshot or an unresolved build error.
+   Publish the output directory only after these checks.
 
 ## Boundaries
 
 This is a proof and library source slicer. It does not prove whole-program
 equivalence or guarantee a globally minimal tree. The comparison omits
-metadata payloads and some declaration properties. Generated effects,
+metadata payloads and does not compare every environment extension. Native effects,
 reflection, custom plugins, syntax and other clients can depend on
 unselected code. A failed candidate requires review. Preserve an affected
 module explicitly if needed. Use conventional module paths and one source
@@ -112,7 +119,7 @@ build and an isolated worker. Never run the helpers on untrusted projects.
 python3 test.py "$(lean --print-prefix)/bin/lean"
 ```
 
-Pass additional real compiler paths to extend the matrix. The initial
+Pass additional real compiler paths to extend the matrix. The tested
 matrix covers Lean 4.34.1, 4.37.1 and nightly 2026-09-21. Other Lean
 versions may need API adaptations. See [runtime details](runtime-notes.md),
-[prior art and limitations](RESEARCH.md).
+[tool comparison](RESEARCH.md) and [benchmarks](benchmarks/README.md).
